@@ -130,6 +130,10 @@ function mergeRepoOverrides(
             title: fileContent.hero.title,
             stats: fileContent.hero.stats,
           },
+          about: {
+            ...content.about,
+            image: fileContent.about.image || content.about.image,
+          },
         },
         fileContent.programs.items,
       ),

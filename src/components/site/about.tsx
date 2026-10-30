@@ -15,7 +15,7 @@ export function About({ about }: { about: SiteContent["about"] }) {
               src={about.image}
               alt={about.name}
               loading="lazy"
-              className="aspect-3/4 w-full object-cover"
+              className="aspect-square w-full object-cover object-[50%_center]"
             />
             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink to-transparent p-6 pt-20">
               <div className="text-xl font-black">{about.name}</div>
