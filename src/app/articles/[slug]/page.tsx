@@ -17,6 +17,8 @@ import { getContent } from "@/lib/content";
 import { whatsappLink } from "@/lib/whatsapp";
 import { WhatsappIcon } from "@/components/site/social-icons";
 
+export const revalidate = 60;
+
 export async function generateStaticParams() {
   const content = await getContent();
   return content.articles.items.map((article) => ({ slug: article.slug }));

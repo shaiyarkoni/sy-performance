@@ -80,7 +80,7 @@ export function ContentEditor({ initial }: { initial: SiteContent }) {
 
       if (result.ok) {
         setBaseline(snapshot);
-        setMessage("השינויים נשמרו ומופיעים באתר");
+        setMessage("השינויים נשמרו");
         setError("");
       } else {
         setError(result.error);

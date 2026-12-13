@@ -5,26 +5,44 @@ import type { SiteContent } from "./types";
 
 const CONTENT_PATH = path.join(process.cwd(), "data", "content.json");
 const BLOB_PATHNAME = "site-content.json";
+const ADMIN_CONTENT_VERSION = 1;
+
+type StoredContent = SiteContent & { _adminContentVersion?: number };
+
+class ContentStorageError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "ContentStorageError";
+  }
+}
 
 function useBlobStorage() {
   return Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 }
 
-async function readFromBlob(): Promise<SiteContent | null> {
-  if (!useBlobStorage()) return null;
-
+async function readFromBlob(): Promise<StoredContent | null> {
   try {
-    const result = await get(BLOB_PATHNAME, { access: "private" });
+    const result = await get(BLOB_PATHNAME, {
+      access: "private",
+      useCache: false,
+    });
     if (!result) return null;
-
+    if (result.statusCode !== 200 || !result.stream) {
+      throw new Error("Blob returned no content");
+    }
     const text = await new Response(result.stream).text();
-    return JSON.parse(text) as SiteContent;
-  } catch {
-    return null;
+    const data: unknown = JSON.parse(text);
+    if (!data || typeof data !== "object" || Array.isArray(data) ||
+        !("hero" in data) || !("programs" in data) || !("contact" in data)) {
+      throw new Error("Unexpected site content");
+    }
+    return data as StoredContent;
+  } catch (cause) {
+    throw new ContentStorageError("Could not read saved site content", { cause });
   }
 }
 
-async function writeToBlob(content: SiteContent): Promise<void> {
+async function writeToBlob(content: StoredContent): Promise<void> {
   await put(BLOB_PATHNAME, JSON.stringify(content, null, 2), {
     access: "private",
     addRandomSuffix: false,
@@ -143,32 +161,54 @@ function mergeRepoOverrides(
   );
 }
 
-export async function getContent(): Promise<SiteContent> {
+export async function getContent(
+  { forEditing = false }: { forEditing?: boolean } = {},
+): Promise<SiteContent> {
   const fileContent = await readFromFile();
-  const fromBlob = await readFromBlob();
-  const base = fromBlob ?? fileContent;
-  return mergeRepoOverrides(base, fileContent);
+  if (!useBlobStorage()) {
+    if (forEditing && process.env.VERCEL) {
+      throw new ContentStorageError("Persistent content storage is not connected");
+    }
+    return fileContent;
+  }
+  try {
+    const saved = await readFromBlob();
+    if (!saved) return fileContent;
+    const { _adminContentVersion: version, ...content } = saved;
+    // Preserve the current appearance of legacy content until the first save.
+    // The editor starts with those visible values; verified saves then take priority.
+    if (version === ADMIN_CONTENT_VERSION) return content;
+    return mergeRepoOverrides(content, fileContent);
+  } catch (error) {
+    // Keep the public site available, but never let the admin edit fallback data.
+    if (forEditing) throw error;
+    console.error("Public site is using fallback content after a storage read failure");
+    return fileContent;
+  }
 }
 
 export async function writeContent(content: SiteContent): Promise<void> {
   if (useBlobStorage()) {
-    await writeToBlob(content);
+    // Do not overwrite potentially newer data after a failed storage read.
+    await readFromBlob();
+    const snapshot = { ...content, _adminContentVersion: ADMIN_CONTENT_VERSION };
+    await writeToBlob(snapshot);
+    const persisted = await readFromBlob();
+    if (JSON.stringify(persisted) !== JSON.stringify(snapshot)) {
+      throw new ContentStorageError("Could not verify the saved site content");
+    }
     return;
   }
 
-  try {
-    await fs.writeFile(
-      CONTENT_PATH,
-      `${JSON.stringify(content, null, 2)}\n`,
-      "utf8",
+  if (process.env.VERCEL) {
+    throw new Error(
+      "BLOB_REQUIRED: חבר Blob Store ב-Vercel (Storage → Blob) כדי לשמור מה-admin.",
     );
-  } catch (error) {
-    if (process.env.VERCEL) {
-      throw new Error(
-        "BLOB_REQUIRED: חבר Blob Store ב-Vercel (Storage → Blob) כדי לשמור מה-admin.",
-        { cause: error },
-      );
-    }
-    throw error;
+  }
+
+  const payload = JSON.stringify(content, null, 2);
+  await fs.writeFile(CONTENT_PATH, `${payload}\n`, "utf8");
+  if (JSON.stringify(await readFromFile()) !== JSON.stringify(content)) {
+    throw new ContentStorageError("Could not verify the saved local content");
   }
 }

@@ -74,7 +74,7 @@ export async function saveContent(content: SiteContent) {
     const message =
       error instanceof Error && error.message.startsWith("BLOB_REQUIRED")
         ? "ב-Vercel צריך Blob Store: Project → Storage → Create → Blob → Connect. אחרי זה Redeploy ונסה שוב."
-        : "שמירת הקובץ נכשלה.";
+        : "לא הצלחתי לאמת שהשינויים נשמרו. רענן ובדוק את התוכן לפני שמירה נוספת.";
     return { ok: false as const, error: message };
   }
 }
