@@ -1,13 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Heebo } from "next/font/google";
 import "./globals.css";
-
-const heebo = Heebo({
-  variable: "--font-heebo",
-  subsets: ["hebrew", "latin"],
-  weight: ["300", "400", "500", "700", "800", "900"],
-  display: "swap",
-});
+import "./heebo.css";
 
 export const metadata: Metadata = {
   title: {
@@ -59,7 +52,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="he"
       dir="rtl"
       data-scroll-behavior="smooth"
-      className={`${heebo.variable} h-full scroll-smooth`}
+      className="h-full scroll-smooth"
     >
       <body className="flex min-h-full min-w-0 flex-col overflow-x-clip antialiased">
         {children}
